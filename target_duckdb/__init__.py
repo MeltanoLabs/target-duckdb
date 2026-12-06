@@ -137,7 +137,9 @@ def duckdb_connect(config):
     db = duckdb.connect(path)
     settings = config.get("settings", {})
     for setting, value in settings.items():
-        db.execute(f"SET {setting} = '{value}'")
+        # Older DuckDB releases cannot bind parameters in SET statements.
+        escaped_value = str(value).replace("'", "''")
+        db.execute(f"SET {setting} = '{escaped_value}'")
     return db
 
 

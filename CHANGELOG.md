@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Accept apostrophes in DuckDB setting values such as spill directory paths.
+
 0.12.0 (2026-10-20)
 -------------------
 
