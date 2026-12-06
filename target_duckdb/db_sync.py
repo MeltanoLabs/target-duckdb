@@ -89,7 +89,7 @@ def flatten_schema(d, parent_key=None, sep="__", level=0, max_level=0):
     for k, v in d["properties"].items():
         new_key = flatten_key(k, parent_key, sep)
         if "type" in v:
-            if "object" in v["type"] and "properties" in v and level < max_level:
+            if "object" in v["type"] and v.get("properties") and level < max_level:
                 items.extend(
                     flatten_schema(
                         v,
@@ -160,7 +160,11 @@ def flatten_record(
     items = []
     for k, v in d.items():
         new_key = flatten_key(k, parent_key, sep)
-        if isinstance(v, collections.abc.MutableMapping) and level < max_level:
+        if (
+            isinstance(v, collections.abc.MutableMapping)
+            and level < max_level
+            and (flatten_schema is None or new_key not in flatten_schema)
+        ):
             items.extend(
                 flatten_record(
                     v,
