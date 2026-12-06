@@ -786,8 +786,7 @@ class TestIntegration:
             {
                 "c_pk": 1,
                 "c_array": compact_json([1, 2, 3]),
-                "c_object": None,
-                # Cannot map RECORD to SCHEMA. SCHEMA doesn't have properties that requires for flattening
+                "c_object": compact_json({"key_1": "value_1"}),
                 "c_object_with_props__key_1": "value_1",
                 "c_nested_object__nested_prop_1": "nested_value_1",
                 "c_nested_object__nested_prop_2": "nested_value_2",
