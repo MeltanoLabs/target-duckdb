@@ -5,17 +5,18 @@ import itertools
 import json
 import os
 import re
+import tempfile
 import time
 import uuid
-from typing import TYPE_CHECKING, Any
+from contextlib import contextmanager, suppress
+from typing import Any
 from urllib.parse import urlparse
+
+import duckdb
 
 from target_duckdb.exceptions import ConfigError
 from target_duckdb.logger import get_logger
 from target_duckdb.metrics import emit_metric
-
-if TYPE_CHECKING:
-    import duckdb
 
 
 # copied from inflection.camelize to eliminate a dependency
@@ -396,6 +397,18 @@ class DbSync:
             entries.append(f"'{key}': '{column_type(schema).upper()}'")
         return "{" + ", ".join(entries) + "}"
 
+    @contextmanager
+    def _batch_transaction(self) -> collections.abc.Generator[None, None, None]:
+        self.conn.begin()
+        try:
+            yield
+            self.conn.commit()
+        except BaseException:
+            # A failed commit may already have ended the transaction.
+            with suppress(duckdb.TransactionException):
+                self.conn.rollback()
+            raise
+
     def load_rows(self, records, count, temp_dir):
         stream_schema_message = self.stream_schema_message
         stream = stream_schema_message["stream"]
@@ -405,34 +418,38 @@ class DbSync:
 
         cur = self.conn
         temp_table = self.table_name(stream_schema_message["stream"], is_temporary=True)
-        temp_file_jsonl = os.path.join(temp_dir, f"{temp_table}.jsonl")
-        cur.execute(self.create_table_query(table_name=temp_table, is_temporary=True))
-
-        # batch the records into a JSONL file and load it with DuckDB's native reader
-        with open(temp_file_jsonl, "w", encoding="utf-8") as f:
-            for record in records:
-                f.write(
-                    json.dumps(
-                        self.record_to_flattened(record),
-                        default=str,
-                        ensure_ascii=False,
+        with tempfile.TemporaryDirectory(dir=temp_dir) as batch_dir:
+            temp_file_jsonl = os.path.join(batch_dir, "records.jsonl")
+            # batch the records into a JSONL file and load it with DuckDB's native reader
+            with open(temp_file_jsonl, "w", encoding="utf-8") as f:
+                for record in records:
+                    f.write(
+                        json.dumps(
+                            self.record_to_flattened(record),
+                            default=str,
+                            ensure_ascii=False,
+                        )
                     )
+                    f.write("\n")
+            with self._batch_transaction():
+                cur.execute(
+                    self.create_table_query(table_name=temp_table, is_temporary=True)
                 )
-                f.write("\n")
-        cur.execute(
-            f"INSERT INTO {temp_table} BY NAME SELECT * FROM "
-            f"read_json(?, format='newline_delimited', columns={self._json_columns_sql()})",
-            [temp_file_jsonl],
-        )
+                cur.execute(
+                    f"INSERT INTO {temp_table} BY NAME SELECT * FROM "
+                    f"read_json(?, format='newline_delimited', columns={self._json_columns_sql()})",
+                    [temp_file_jsonl],
+                )
 
-        if (
-            (len(self.stream_schema_message["key_properties"]) > 0)  # Stream has pkeys
-            and (update_dml := self.update_from_temp_table(temp_table))
-        ):
-            cur.execute(update_dml)
-        cur.execute(self.insert_from_temp_table(temp_table))
-        cur.execute(f"DROP TABLE {temp_table}")
-        os.unlink(temp_file_jsonl)
+                if (
+                    (
+                        len(self.stream_schema_message["key_properties"]) > 0
+                    )  # Stream has pkeys
+                    and (update_dml := self.update_from_temp_table(temp_table))
+                ):
+                    cur.execute(update_dml)
+                cur.execute(self.insert_from_temp_table(temp_table))
+                cur.execute(f"DROP TABLE {temp_table}")
 
         emit_metric(self.logger, "counter", "record_count", count, {"stream": stream})
 
@@ -492,26 +509,31 @@ class DbSync:
 
         cur = self.conn
         temp_table = self.table_name(stream, is_temporary=True)
-        cur.execute(self.create_table_query(table_name=temp_table, is_temporary=True))
-
-        for file_path in file_paths:
+        with self._batch_transaction():
             cur.execute(
-                f"INSERT INTO {temp_table} BY NAME SELECT * FROM {table_function_sql}",
-                [file_path],
+                self.create_table_query(table_name=temp_table, is_temporary=True)
             )
 
-        count = 0
-        if result := cur.execute(f"SELECT COUNT(*) FROM {temp_table}").fetchone():
-            count = result[0]
+            for file_path in file_paths:
+                cur.execute(
+                    f"INSERT INTO {temp_table} BY NAME SELECT * FROM {table_function_sql}",
+                    [file_path],
+                )
 
-        if (
-            (len(self.stream_schema_message["key_properties"]) > 0)  # Stream has pkeys
-            and (update_dml := self.update_from_temp_table(temp_table))
-        ):
-            cur.execute(update_dml)
+            count = 0
+            if result := cur.execute(f"SELECT COUNT(*) FROM {temp_table}").fetchone():
+                count = result[0]
 
-        cur.execute(self.insert_from_temp_table(temp_table))
-        cur.execute(f"DROP TABLE {temp_table}")
+            if (
+                (
+                    len(self.stream_schema_message["key_properties"]) > 0
+                )  # Stream has pkeys
+                and (update_dml := self.update_from_temp_table(temp_table))
+            ):
+                cur.execute(update_dml)
+
+            cur.execute(self.insert_from_temp_table(temp_table))
+            cur.execute(f"DROP TABLE {temp_table}")
 
         for file_path in file_paths:
             try:

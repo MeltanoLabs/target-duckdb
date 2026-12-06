@@ -634,6 +634,42 @@ class TestLoadRowsFromJsonFiles:
         rows = db_sync.query('SELECT * FROM "public"."mytable" ORDER BY id')
         assert [(r["id"], r["name"]) for r in rows] == [(1, "updated"), (2, "new")]
 
+    @pytest.mark.parametrize("batch_format", ["jsonl", "record"])
+    def test_failed_insert_rolls_back_updates_and_allows_retry(
+        self, tmp_path, local_connection, batch_format
+    ):
+        db_sync = self._make_db_sync(local_connection)
+        local_connection.execute('DROP TABLE "public"."mytable"')
+        local_connection.execute(
+            'CREATE TABLE "public"."mytable" '
+            "(id BIGINT PRIMARY KEY, name VARCHAR CHECK (name <> 'invalid'))"
+        )
+        local_connection.execute("INSERT INTO public.mytable VALUES (1, 'original')")
+
+        def load(records):
+            if batch_format == "record":
+                db_sync.load_rows(records, len(records), str(tmp_path))
+            else:
+                path = _write_jsonl_file(tmp_path, records, name="input.jsonl")
+                db_sync.load_rows_from_json_files([path])
+
+        with pytest.raises(duckdb.ConstraintException, match="CHECK constraint"):
+            load([{"id": 1, "name": "updated"}, {"id": 2, "name": "invalid"}])
+
+        assert db_sync.query("SELECT id, name FROM public.mytable ORDER BY id") == [
+            {"id": 1, "name": "original"},
+        ]
+        if batch_format == "jsonl":
+            assert (tmp_path / "input.jsonl").exists()
+        else:
+            assert list(tmp_path.iterdir()) == []
+
+        load([{"id": 1, "name": "updated"}, {"id": 2, "name": "new"}])
+        assert db_sync.query("SELECT id, name FROM public.mytable ORDER BY id") == [
+            {"id": 1, "name": "updated"},
+            {"id": 2, "name": "new"},
+        ]
+
     def test_extra_target_columns_absent_from_json_file_become_null(
         self, tmp_path, local_connection
     ):
