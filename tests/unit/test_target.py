@@ -117,6 +117,25 @@ def test_persist_lines_dispatches_arrow_batch_to_load_rows_from_arrow_files(
     flush_streams_mock.assert_not_called()
 
 
+def test_persist_lines_preserves_order_of_records_and_batches(connection, tmp_path):
+    stream = "mydb-mytable"
+    batch_path = tmp_path / "batch.jsonl"
+    batch_path.write_text(json.dumps({"id": 1, "name": "new"}) + "\n", encoding="utf-8")
+    lines = [
+        _schema_line(stream),
+        json.dumps(
+            {"type": "RECORD", "stream": stream, "record": {"id": 1, "name": "old"}}
+        ),
+        _batch_line(stream, [str(batch_path)], {"format": "jsonl"}),
+    ]
+
+    target_duckdb.persist_lines(connection, {"default_target_schema": "public"}, lines)
+
+    assert connection.execute("SELECT id, name FROM public.mytable").fetchall() == [
+        (1, "new")
+    ]
+
+
 @patch("target_duckdb.flush_streams")
 @patch("target_duckdb.DbSync")
 def test_persist_lines_dispatches_jsonl_gz_batch_to_load_rows_from_json_files(
@@ -176,22 +195,3 @@ def test_persist_lines_unsupported_batch_encoding_raises(
         match="Unsupported BATCH encoding format",
     ):
         target_duckdb.persist_lines(connection, config, lines)
-
-
-def test_persist_lines_preserves_order_of_records_and_batches(connection, tmp_path):
-    stream = "mydb-mytable"
-    batch_path = tmp_path / "batch.jsonl"
-    batch_path.write_text(json.dumps({"id": 1, "name": "new"}) + "\n", encoding="utf-8")
-    lines = [
-        _schema_line(stream),
-        json.dumps(
-            {"type": "RECORD", "stream": stream, "record": {"id": 1, "name": "old"}}
-        ),
-        _batch_line(stream, [str(batch_path)], {"format": "jsonl"}),
-    ]
-
-    target_duckdb.persist_lines(connection, {"default_target_schema": "public"}, lines)
-
-    assert connection.execute("SELECT id, name FROM public.mytable").fetchall() == [
-        (1, "new")
-    ]
