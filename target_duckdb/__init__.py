@@ -153,7 +153,7 @@ def persist_lines(
     schemas: dict[str, dict[str, Any]] = {}
     key_properties = {}
     validators: dict[str, Draft7Validator] = {}
-    records_to_load: dict[str, dict[str, Any]] = {}
+    records_to_load: dict[str, dict[tuple[str, ...] | int, Any]] = {}
     row_count: dict[str, int] = {}
     stream_to_sync: dict[str, DbSync] = {}
     total_row_count: dict[str, int] = {}
@@ -200,27 +200,25 @@ def persist_lines(
                         f"Record does not pass schema validation. RECORD: {o['record']}"
                     ) from ex
 
-            primary_key_string = stream_to_sync[stream].record_primary_key_string(
-                o["record"]
-            )
-            if not primary_key_string:
-                primary_key_string = f"RID-{total_row_count[stream]}"
+            primary_key: tuple[str, ...] | int | None = stream_to_sync[
+                stream
+            ].record_primary_key(o["record"])
+            if primary_key is None:
+                primary_key = total_row_count[stream]
 
             if stream not in records_to_load:
                 records_to_load[stream] = {}
 
             # increment row count only when a new PK is encountered in the current batch
-            if primary_key_string not in records_to_load[stream]:
+            if primary_key not in records_to_load[stream]:
                 row_count[stream] += 1
                 total_row_count[stream] += 1
 
             # append record
             if config.get("add_metadata_columns") or config.get("hard_delete"):
-                records_to_load[stream][primary_key_string] = (
-                    add_metadata_values_to_record(o)
-                )
+                records_to_load[stream][primary_key] = add_metadata_values_to_record(o)
             else:
-                records_to_load[stream][primary_key_string] = o["record"]
+                records_to_load[stream][primary_key] = o["record"]
 
             row_count[stream] = len(records_to_load[stream])
 
