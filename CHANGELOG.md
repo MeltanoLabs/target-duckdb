@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Reject primary-key type changes before altering the destination table.
+
 0.12.0 (2026-10-20)
 -------------------
 

@@ -10,7 +10,7 @@ import uuid
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
-from target_duckdb.exceptions import ConfigError
+from target_duckdb.exceptions import ConfigError, InvalidSingerMessageError
 from target_duckdb.logger import get_logger
 from target_duckdb.metrics import emit_metric
 
@@ -737,9 +737,6 @@ class DbSync:
             if name.lower() not in columns_dict
         ]
 
-        for column in columns_to_add:
-            self.add_column(column, stream)
-
         columns_to_replace = [
             (safe_column_name(name), column_clause(name, properties_schema))
             for (name, properties_schema) in self.flatten_schema.items()
@@ -747,6 +744,18 @@ class DbSync:
             and columns_dict[name.lower()]["data_type"].lower()
             != column_type(properties_schema).lower()
         ]
+
+        key_columns = set(primary_column_names(stream_schema_message))
+        for column_name, _ in columns_to_replace:
+            if column_name in key_columns:
+                msg = (
+                    f"Cannot change the type of primary key column {column_name} "
+                    f"in stream {stream!r}. Migrate the destination table before syncing."
+                )
+                raise InvalidSingerMessageError(msg)
+
+        for column in columns_to_add:
+            self.add_column(column, stream)
 
         for column_name, column in columns_to_replace:
             self.version_column(column_name, stream)
