@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Use both Singer schema bounds when selecting DuckDB integer column types.
+
 0.12.0 (2026-10-20)
 -------------------
 

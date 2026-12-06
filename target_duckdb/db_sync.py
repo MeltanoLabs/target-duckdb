@@ -46,15 +46,18 @@ def column_type(schema_property):
     elif "integer" in property_type and "string" in property_type:
         col_type = "varchar"
     elif "integer" in property_type:
-        if "maximum" in schema_property:
-            if schema_property["maximum"] <= 32767:
-                col_type = "smallint"
-            elif schema_property["maximum"] <= 2147483647:
-                col_type = "integer"
-            elif schema_property["maximum"] <= 9223372036854775807:
-                col_type = "bigint"
-        else:
-            col_type = "hugeint"
+        minimum = schema_property.get("minimum", -(2**127))
+        maximum = schema_property.get("maximum", 2**127 - 1)
+        for bits, sql_type in (
+            (16, "smallint"),
+            (32, "integer"),
+            (64, "bigint"),
+            (128, "hugeint"),
+        ):
+            limit = 2 ** (bits - 1)
+            if minimum >= -limit and maximum < limit:
+                col_type = sql_type
+                break
     elif "boolean" in property_type:
         col_type = "boolean"
 
