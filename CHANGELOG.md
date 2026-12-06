@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Roll back failed RECORD and BATCH loads so a failed insert cannot leave partial updates or a staging table behind.
+
 0.12.0 (2026-10-20)
 -------------------
 
