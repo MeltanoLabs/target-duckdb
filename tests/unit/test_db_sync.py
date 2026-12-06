@@ -357,6 +357,34 @@ class TestLoadRows:
         db_sync.sync_table()
         return db_sync
 
+    @pytest.mark.parametrize(
+        "json_schema",
+        [
+            {"type": "object"},
+            {"type": "object", "properties": {}},
+            {"anyOf": [{"type": "null"}, {"type": "object"}]},
+        ],
+    )
+    def test_load_rows_keeps_json_leaves_when_flattening(
+        self, tmp_path, local_connection, json_schema
+    ):
+        schema = _schema_message("mydb-jsonleaves")
+        schema["schema"]["properties"]["profile"] = {
+            "type": "object",
+            "properties": {"details": json_schema, "label": {"type": "string"}},
+        }
+        config = {"default_target_schema": "public", "data_flattening_max_level": 2}
+        db_sync = DbSync(local_connection, config, schema)
+        db_sync.create_schema_if_not_exists()
+        db_sync.sync_table()
+        record = {"id": 1, "profile": {"label": "A", "details": {"custom": 42}}}
+
+        db_sync.load_rows([record], 1, str(tmp_path))
+
+        assert local_connection.execute(
+            "SELECT profile__label, profile__details::VARCHAR FROM public.jsonleaves"
+        ).fetchone() == ("A", '{"custom":42}')
+
     def test_load_rows_emits_a_record_count_metric(
         self, tmp_path, local_connection, capsys
     ):

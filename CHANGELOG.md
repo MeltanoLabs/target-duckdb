@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Preserve destination JSON columns when flattening nested record fields.
+
 0.12.0 (2026-10-20)
 -------------------
 
