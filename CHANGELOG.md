@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Keep nullable schema alternatives unchanged when flattening a stream schema.
+
 0.12.0 (2026-10-20)
 -------------------
 

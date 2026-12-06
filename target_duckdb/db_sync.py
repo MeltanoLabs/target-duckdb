@@ -107,19 +107,11 @@ def flatten_schema(d, parent_key=None, sep="__", level=0, max_level=0):
             while entry["type"] == "null":
                 i += 1
                 entry = llv[i]
-            entry["type"] = ["null", entry["type"]]
-            items.append((new_key, entry))
-        else:
-            if len(v.values()) > 0:
-                if next(iter(v.values()))[0]["type"] == "string":
-                    next(iter(v.values()))[0]["type"] = ["null", "string"]
-                    items.append((new_key, next(iter(v.values()))[0]))
-                elif next(iter(v.values()))[0]["type"] == "array":
-                    next(iter(v.values()))[0]["type"] = ["null", "array"]
-                    items.append((new_key, next(iter(v.values()))[0]))
-                elif next(iter(v.values()))[0]["type"] == "object":
-                    next(iter(v.values()))[0]["type"] = ["null", "object"]
-                    items.append((new_key, next(iter(v.values()))[0]))
+            items.append((new_key, {**entry, "type": ["null", entry["type"]]}))
+        elif v:
+            entry = next(iter(v.values()))[0]
+            if entry["type"] in ("string", "array", "object"):
+                items.append((new_key, {**entry, "type": ["null", entry["type"]]}))
 
     def key_func(item):
         return item[0]
