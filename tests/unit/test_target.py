@@ -176,3 +176,24 @@ def test_persist_lines_unsupported_batch_encoding_raises(
         match="Unsupported BATCH encoding format",
     ):
         target_duckdb.persist_lines(connection, config, lines)
+
+
+def test_persist_lines_keeps_distinct_composite_keys(connection):
+    schema = json.loads(_schema_line(key_properties=("id", "name")))
+    schema["schema"]["properties"]["id"] = {"type": "string"}
+    records = [
+        {"id": "a,b", "name": "c"},
+        {"id": "a", "name": "b,c"},
+        {"id": "a,b", "name": "c"},
+    ]
+    lines = [json.dumps(schema)]
+    lines.extend(
+        json.dumps({"type": "RECORD", "stream": schema["stream"], "record": record})
+        for record in records
+    )
+
+    target_duckdb.persist_lines(connection, {"default_target_schema": "public"}, lines)
+
+    assert connection.execute(
+        "SELECT id, name FROM public.mytable ORDER BY id"
+    ).fetchall() == [("a", "b,c"), ("a,b", "c")]

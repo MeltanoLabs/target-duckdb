@@ -352,16 +352,16 @@ class DbSync:
         else:
             return f'"{self.schema_name}"."{pg_table_name.lower()}"'
 
-    def record_primary_key_string(self, record):
+    def record_primary_key(self, record) -> tuple[str, ...] | None:
         if len(self.stream_schema_message["key_properties"]) == 0:
             return None
         flatten = flatten_record(
             record, self.flatten_schema, max_level=self.data_flattening_max_level
         )
         try:
-            key_props = [
+            return tuple(
                 str(flatten[p]) for p in self.stream_schema_message["key_properties"]
-            ]
+            )
         except Exception:
             self.logger.info(
                 "Cannot find %s primary key(s) in record: %s",
@@ -369,7 +369,6 @@ class DbSync:
                 flatten,
             )
             raise
-        return ",".join(key_props)
 
     def record_to_flattened(self, record):
         # Nested values stay native so they serialize as JSON values, not JSON strings

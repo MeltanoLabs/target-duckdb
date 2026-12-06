@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Preserve distinct RECORD messages whose composite primary keys contain commas.
+
 0.12.0 (2026-10-20)
 -------------------
 
