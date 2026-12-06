@@ -661,6 +661,8 @@ class TestLoadRowsFromJsonFiles:
         ]
         if batch_format == "jsonl":
             assert (tmp_path / "input.jsonl").exists()
+        else:
+            assert list(tmp_path.iterdir()) == []
 
         load([{"id": 1, "name": "updated"}, {"id": 2, "name": "new"}])
         assert db_sync.query("SELECT id, name FROM public.mytable ORDER BY id") == [

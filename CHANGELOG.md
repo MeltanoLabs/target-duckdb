@@ -1,7 +1,7 @@
 Unreleased
 ----------
 
-- Roll back failed RECORD and BATCH loads so a failed insert cannot leave partial updates or a staging table behind.
+- Roll back failed RECORD and BATCH loads so a failed insert cannot leave partial updates or a staging table behind. Remove temporary RECORD files after failed loads.
 
 0.12.0 (2026-10-20)
 -------------------

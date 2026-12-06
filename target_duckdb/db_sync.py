@@ -5,6 +5,7 @@ import itertools
 import json
 import os
 import re
+import tempfile
 import time
 import uuid
 from contextlib import contextmanager, suppress
@@ -417,38 +418,38 @@ class DbSync:
 
         cur = self.conn
         temp_table = self.table_name(stream_schema_message["stream"], is_temporary=True)
-        temp_file_jsonl = os.path.join(temp_dir, f"{temp_table}.jsonl")
-        # batch the records into a JSONL file and load it with DuckDB's native reader
-        with open(temp_file_jsonl, "w", encoding="utf-8") as f:
-            for record in records:
-                f.write(
-                    json.dumps(
-                        self.record_to_flattened(record),
-                        default=str,
-                        ensure_ascii=False,
+        with tempfile.TemporaryDirectory(dir=temp_dir) as batch_dir:
+            temp_file_jsonl = os.path.join(batch_dir, "records.jsonl")
+            # batch the records into a JSONL file and load it with DuckDB's native reader
+            with open(temp_file_jsonl, "w", encoding="utf-8") as f:
+                for record in records:
+                    f.write(
+                        json.dumps(
+                            self.record_to_flattened(record),
+                            default=str,
+                            ensure_ascii=False,
+                        )
                     )
+                    f.write("\n")
+            with self._batch_transaction():
+                cur.execute(
+                    self.create_table_query(table_name=temp_table, is_temporary=True)
                 )
-                f.write("\n")
-        with self._batch_transaction():
-            cur.execute(
-                self.create_table_query(table_name=temp_table, is_temporary=True)
-            )
-            cur.execute(
-                f"INSERT INTO {temp_table} BY NAME SELECT * FROM "
-                f"read_json(?, format='newline_delimited', columns={self._json_columns_sql()})",
-                [temp_file_jsonl],
-            )
+                cur.execute(
+                    f"INSERT INTO {temp_table} BY NAME SELECT * FROM "
+                    f"read_json(?, format='newline_delimited', columns={self._json_columns_sql()})",
+                    [temp_file_jsonl],
+                )
 
-            if (
-                (
-                    len(self.stream_schema_message["key_properties"]) > 0
-                )  # Stream has pkeys
-                and (update_dml := self.update_from_temp_table(temp_table))
-            ):
-                cur.execute(update_dml)
-            cur.execute(self.insert_from_temp_table(temp_table))
-            cur.execute(f"DROP TABLE {temp_table}")
-        os.unlink(temp_file_jsonl)
+                if (
+                    (
+                        len(self.stream_schema_message["key_properties"]) > 0
+                    )  # Stream has pkeys
+                    and (update_dml := self.update_from_temp_table(temp_table))
+                ):
+                    cur.execute(update_dml)
+                cur.execute(self.insert_from_temp_table(temp_table))
+                cur.execute(f"DROP TABLE {temp_table}")
 
         emit_metric(self.logger, "counter", "record_count", count, {"stream": stream})
 
