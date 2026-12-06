@@ -334,11 +334,6 @@ def persist_lines(
                     stream,
                 )
 
-            # Both encodings are loaded directly by DuckDB's native table functions
-            # (`read_arrow`/`read_json`) -- no per-row Python materialization, so
-            # row_count/total_row_count (RECORD-mode's dedup-by-PK bookkeeping) aren't
-            # touched here, and there's nothing to explicitly flush/checkpoint: STATE is
-            # still emitted normally whenever an actual STATE message line arrives.
             encoding = o.get("encoding", {})
             batch_format = encoding.get("format")
             file_paths = batch_manifest_paths(o.get("manifest", []))
@@ -373,12 +368,12 @@ def persist_lines(
     # then flush all buckets.
     if sum(row_count.values()) > 0:
         # flush all streams one last time, delete records if needed, reset counts and then emit current state
-        flushed_state = flush_streams(
+        flush_streams(
             records_to_load, row_count, stream_to_sync, config, state, flushed_state
         )
 
-    # emit latest state
-    emit_state(copy.deepcopy(flushed_state))
+    # All records are durable now, even if the last STATE arrived after the final batch.
+    emit_state(state)
 
 
 # pylint: disable=too-many-arguments
