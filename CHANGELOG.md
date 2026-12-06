@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Decode escaped characters in local BATCH file URIs.
+
 0.12.0 (2026-10-20)
 -------------------
 
