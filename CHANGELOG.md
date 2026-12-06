@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Emit the latest Singer state after all records have been loaded.
+
 0.12.0 (2026-10-20)
 -------------------
 

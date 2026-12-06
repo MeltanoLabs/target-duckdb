@@ -176,3 +176,27 @@ def test_persist_lines_unsupported_batch_encoding_raises(
         match="Unsupported BATCH encoding format",
     ):
         target_duckdb.persist_lines(connection, config, lines)
+
+
+@pytest.mark.parametrize("batch_size", [1, 2])
+def test_persist_lines_emits_final_state_after_records(connection, capsys, batch_size):
+    initial_state = {"bookmarks": {"mydb-mytable": {"id": 0}}}
+    final_state = {"bookmarks": {"mydb-mytable": {"id": 1}}}
+    config = {"default_target_schema": "public", "batch_size_rows": batch_size}
+    lines = [
+        json.dumps({"type": "STATE", "value": initial_state}),
+        _schema_line(),
+        json.dumps(
+            {
+                "type": "RECORD",
+                "stream": "mydb-mytable",
+                "record": {"id": 1, "name": "a"},
+            }
+        ),
+        json.dumps({"type": "STATE", "value": final_state}),
+    ]
+
+    target_duckdb.persist_lines(connection, config, lines)
+
+    assert connection.execute("SELECT id FROM public.mytable").fetchall() == [(1,)]
+    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == final_state
