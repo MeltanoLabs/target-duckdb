@@ -342,6 +342,33 @@ def local_connection():
     conn.close()
 
 
+@pytest.mark.parametrize("catalog", [None, "MEMORY"])
+def test_table_preparation_uses_destination_catalog(local_connection, catalog):
+    local_connection.execute("ATTACH ':memory:' AS other")
+    local_connection.execute("CREATE SCHEMA other.public")
+    local_connection.execute(
+        "CREATE TABLE other.public.accounts (id VARCHAR, extra DATE)"
+    )
+    config = {"default_target_schema": "public"}
+    if catalog is not None:
+        config["database"] = catalog
+    db_sync = DbSync(local_connection, config, _schema_message("public-accounts"))
+
+    db_sync.create_schema_if_not_exists()
+    db_sync.sync_table()
+    db_sync.sync_table()
+
+    columns = db_sync.get_table_columns('"accounts"')
+    assert [(column["column_name"], column["data_type"]) for column in columns] == [
+        ("id", "HUGEINT"),
+        ("name", "VARCHAR"),
+    ]
+    assert local_connection.sql("DESCRIBE other.public.accounts").fetchone()[:2] == (
+        "id",
+        "VARCHAR",
+    )
+
+
 class TestLoadRows:
     """Exercises DbSync.load_rows (RECORD-mode loading) against a real (local, in-memory)
     DuckDB connection."""
