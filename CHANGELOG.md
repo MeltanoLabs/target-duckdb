@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Preserve column history when a column changes type more than once in a minute.
+
 0.12.0 (2026-10-20)
 -------------------
 
