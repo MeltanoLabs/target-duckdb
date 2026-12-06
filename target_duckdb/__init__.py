@@ -334,10 +334,6 @@ def persist_lines(
                     stream,
                 )
 
-            # Both encodings are loaded directly by DuckDB's native table functions
-            # (`read_arrow`/`read_json`) -- no per-row Python materialization, so
-            # row_count/total_row_count (RECORD-mode's dedup-by-PK bookkeeping) aren't
-            # touched here. The final checkpoint is emitted once all input is processed.
             encoding = o.get("encoding", {})
             batch_format = encoding.get("format")
             file_paths = batch_manifest_paths(o.get("manifest", []))
