@@ -357,6 +357,30 @@ class TestLoadRows:
         db_sync.sync_table()
         return db_sync
 
+    @pytest.mark.parametrize(
+        "bounds, value, sql_type",
+        [
+            ({"minimum": -40000, "maximum": 100}, -40000, "INTEGER"),
+            ({"minimum": -(2**40), "maximum": 100}, -(2**40), "BIGINT"),
+            ({"maximum": 100}, -40000, "HUGEINT"),
+            ({"minimum": 0, "maximum": 2**63}, 2**63, "HUGEINT"),
+        ],
+    )
+    def test_load_rows_honors_integer_bounds(
+        self, tmp_path, local_connection, bounds, value, sql_type
+    ):
+        schema = _schema_message("mydb-rangecheck")
+        schema["schema"]["properties"]["value"] = {"type": "integer", **bounds}
+        db_sync = DbSync(local_connection, {"default_target_schema": "public"}, schema)
+        db_sync.create_schema_if_not_exists()
+        db_sync.sync_table()
+
+        db_sync.load_rows([{"id": 1, "value": value}], 1, str(tmp_path))
+
+        assert local_connection.execute(
+            "SELECT value, typeof(value) FROM public.rangecheck"
+        ).fetchone() == (value, sql_type)
+
     def test_load_rows_emits_a_record_count_metric(
         self, tmp_path, local_connection, capsys
     ):
