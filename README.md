@@ -75,7 +75,7 @@ Additional options in `config.json`:
 | Property                            | Type    | Required?  | Description                                                   |
 |-------------------------------------|---------|------------|---------------------------------------------------------------|
 | path (alias: filepath)              | String  | Yes        | The path to use for the `duckdb.connect` call; either a local file or a MotherDuck connection uri. |
-| dbname (alias: database)            | String  |            | The database name to write to; this will be inferred from the path property if it is not specified. |
+| dbname (alias: database)            | String  |            | The database name to write to; Defaults to the connected catalog for a local file or the database in the MotherDuck URI. |
 | token                               | String  |            | For MotherDuck connections, the auth token to use (this may also be set directly via the MOTHERDUCK_TOKEN environment variable. |
 | batch_size_rows                     | Integer |            | (Default: 100000) Maximum number of rows in each batch. At the end of each batch, the rows in the batch are loaded into DuckDB. |
 | flush_all_streams                   | Boolean |            | (Default: False) Flush and load every stream into DuckDB when one batch is full. Warning: This may trigger the COPY command to use files with low number of records. |
