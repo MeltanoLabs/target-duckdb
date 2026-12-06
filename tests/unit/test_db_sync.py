@@ -357,6 +357,37 @@ class TestLoadRows:
         db_sync.sync_table()
         return db_sync
 
+    def test_load_rows_distinguishes_empty_values_from_null(
+        self, tmp_path, local_connection
+    ):
+        schema = _schema_message("mydb-emptyvalues")
+        schema["schema"]["properties"].update(
+            {
+                "items": {"type": ["null", "array"]},
+                "details": {"type": ["null", "object"]},
+                "enabled": {"type": ["null", "boolean"]},
+            }
+        )
+        db_sync = DbSync(local_connection, {"default_target_schema": "public"}, schema)
+        db_sync.create_schema_if_not_exists()
+        db_sync.sync_table()
+        records = [
+            {"id": 1, "name": "", "items": [], "details": {}, "enabled": False},
+            {"id": 2, "name": None, "items": None, "details": None},
+            {"id": 3},
+        ]
+
+        db_sync.load_rows(records, len(records), str(tmp_path))
+
+        assert local_connection.execute(
+            "SELECT id, name, items::VARCHAR, details::VARCHAR, enabled "
+            "FROM public.emptyvalues ORDER BY id"
+        ).fetchall() == [
+            (1, "", "[]", "{}", False),
+            (2, None, None, None, None),
+            (3, None, None, None, None),
+        ]
+
     def test_load_rows_emits_a_record_count_metric(
         self, tmp_path, local_connection, capsys
     ):

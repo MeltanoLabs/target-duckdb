@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Preserve empty strings, arrays, and objects when loading RECORD messages.
+
 0.12.0 (2026-10-20)
 -------------------
 

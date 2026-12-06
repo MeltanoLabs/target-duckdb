@@ -381,9 +381,7 @@ class DbSync:
         )
 
         return {
-            safe_column_name(name).strip('"'): flatten[name]
-            if name in flatten and (flatten[name] == 0 or flatten[name])
-            else None
+            safe_column_name(name).strip('"'): flatten.get(name)
             for name in self.flatten_schema
         }
 
