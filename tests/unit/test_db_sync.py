@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+from types import SimpleNamespace
 from typing import Any
 
 import duckdb
@@ -340,6 +341,34 @@ def local_connection():
     conn = duckdb.connect(":memory:")
     yield conn
     conn.close()
+
+
+def test_schema_changes_in_same_minute_preserve_both_versions(
+    local_connection, monkeypatch
+):
+    monkeypatch.setattr(
+        "target_duckdb.db_sync.time",
+        SimpleNamespace(strftime=lambda _: "20260101_1200"),
+    )
+    config = {"default_target_schema": "public"}
+    schema = _schema_message("public-accounts")
+
+    original = DbSync(local_connection, config, schema)
+    original.create_schema_if_not_exists()
+    original.sync_table()
+    local_connection.execute("INSERT INTO public.accounts VALUES (1, 'original')")
+
+    schema["schema"]["properties"]["name"]["type"] = ["null", "integer"]
+    DbSync(local_connection, config, schema).sync_table()
+    local_connection.execute("UPDATE public.accounts SET name = 12")
+
+    schema["schema"]["properties"]["name"]["type"] = ["null", "boolean"]
+    DbSync(local_connection, config, schema).sync_table()
+    local_connection.execute("UPDATE public.accounts SET name = true")
+
+    assert local_connection.sql(
+        "SELECT name, name_20260101_1200, name_20260101_1200_2 FROM public.accounts"
+    ).fetchone() == (True, "original", 12)
 
 
 class TestLoadRows:

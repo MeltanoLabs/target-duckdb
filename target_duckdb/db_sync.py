@@ -758,11 +758,23 @@ class DbSync:
         self.query(drop_column)
 
     def version_column(self, column_name, stream):
-        version_column = 'ALTER TABLE {} RENAME COLUMN {} TO "{}_{}"'.format(
-            self.table_name(stream, False),
-            column_name,
-            column_name.replace('"', ""),
-            time.strftime("%Y%m%d_%H%M"),
+        existing_names = {
+            column["column_name"].casefold()
+            for column in self.get_table_columns(
+                self.table_name(stream, without_schema=True)
+            )
+        }
+        column_prefix = column_name.replace('"', "")
+        base_name = f"{column_prefix}_{time.strftime('%Y%m%d_%H%M')}"
+        version_name = base_name
+        for suffix in itertools.count(2):
+            if version_name.casefold() not in existing_names:
+                break
+            version_name = f"{base_name}_{suffix}"
+
+        version_column = (
+            f"ALTER TABLE {self.table_name(stream)} "
+            f"RENAME COLUMN {column_name} TO {safe_column_name(version_name)}"
         )
         self.logger.info("Versioning column: %s", version_column)
         self.query(version_column)
