@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+from copy import deepcopy
 from typing import Any
 
 import duckdb
@@ -230,6 +231,29 @@ def test_flatten_schema():
         "c_obj__nested_prop3__multi_nested_prop1": {"type": ["null", "string"]},
         "c_obj__nested_prop3__multi_nested_prop2": {"type": ["null", "string"]},
     }
+
+
+def test_flatten_schema_leaves_alternative_types_reusable():
+    schema = {
+        "properties": {
+            "amount": {"anyOf": [{"type": "null"}, {"type": "integer"}]},
+            "payload": {"oneOf": [{"type": "object"}, {"type": "null"}]},
+        },
+    }
+    original = deepcopy(schema)
+
+    first = target_duckdb.db_sync.flatten_schema(schema)
+    second = target_duckdb.db_sync.flatten_schema(schema)
+
+    assert schema == original
+    assert (
+        first
+        == second
+        == {
+            "amount": {"type": ["null", "integer"]},
+            "payload": {"type": ["null", "object"]},
+        }
+    )
 
 
 def test_flatten_record():
