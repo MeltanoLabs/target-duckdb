@@ -334,29 +334,34 @@ def persist_lines(
                     stream,
                 )
 
-            # Both encodings are loaded directly by DuckDB's native table functions
-            # (`read_arrow`/`read_json`) -- no per-row Python materialization, so
-            # row_count/total_row_count (RECORD-mode's dedup-by-PK bookkeeping) aren't
-            # touched here, and there's nothing to explicitly flush/checkpoint: STATE is
-            # still emitted normally whenever an actual STATE message line arrives.
             encoding = o.get("encoding", {})
             batch_format = encoding.get("format")
-            file_paths = batch_manifest_paths(o.get("manifest", []))
-
-            if batch_format == "arrow":
-                stream_to_sync[stream].load_rows_from_arrow_files(file_paths)
-
-            elif batch_format == "jsonl":
-                stream_to_sync[stream].load_rows_from_json_files(
-                    file_paths, compression=encoding.get("compression")
-                )
-
-            else:
+            if batch_format not in ("arrow", "jsonl"):
                 msg = (
                     f"Unsupported BATCH encoding format '{batch_format}' for stream {stream} "
                     "(only 'arrow' and 'jsonl' are supported)"
                 )
                 raise InvalidSingerMessageError(msg)
+
+            # A buffered RECORD must not overwrite a later BATCH update for this stream.
+            if row_count[stream] > 0:
+                flushed_state = flush_streams(
+                    records_to_load,
+                    row_count,
+                    stream_to_sync,
+                    config,
+                    state,
+                    flushed_state,
+                    filter_streams=[stream],
+                )
+
+            file_paths = batch_manifest_paths(o.get("manifest", []))
+            if batch_format == "arrow":
+                stream_to_sync[stream].load_rows_from_arrow_files(file_paths)
+            else:
+                stream_to_sync[stream].load_rows_from_json_files(
+                    file_paths, compression=encoding.get("compression")
+                )
 
         elif t == "ACTIVATE_VERSION":
             LOGGER.debug("ACTIVATE_VERSION message")
