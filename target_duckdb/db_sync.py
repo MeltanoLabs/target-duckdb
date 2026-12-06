@@ -676,21 +676,13 @@ class DbSync:
             schema_rows = list(
                 filter(lambda x: x["TABLE_SCHEMA"] == schema_name, table_columns_cache)
             )
-        # Query realtime if not pre-collected
-        elif catalog_name:
-            schema_rows = self.query(
-                "SELECT LOWER(schema_name) schema_name, LOWER(catalog_name) catalog_name "
-                "FROM information_schema.schemata "
-                "WHERE LOWER(schema_name) = ? AND LOWER(catalog_name) = ?",
-                (
-                    schema_name.lower(),
-                    catalog_name.lower(),
-                ),
-            )
         else:
             schema_rows = self.query(
-                "SELECT LOWER(schema_name) schema_name FROM information_schema.schemata WHERE LOWER(schema_name) = ?",
-                (schema_name.lower(),),
+                """SELECT schema_name, catalog_name
+                FROM information_schema.schemata
+                WHERE lower(schema_name) = lower(?)
+                  AND lower(catalog_name) = lower(coalesce(?, current_database()))""",
+                (schema_name, catalog_name or None),
             )
 
         if len(schema_rows) == 0:
@@ -705,23 +697,22 @@ class DbSync:
             self.query(query)
 
     def get_tables(self):
-        if self.catalog_name:
-            return self.query(
-                "SELECT table_name FROM information_schema.tables WHERE table_catalog = ? AND table_schema = ?",
-                (self.catalog_name, self.schema_name),
-            )
-        else:
-            return self.query(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema = ?",
-                (self.schema_name,),
-            )
+        return self.query(
+            """SELECT table_name
+            FROM information_schema.tables
+            WHERE lower(table_schema) = lower(?)
+              AND lower(table_catalog) = lower(coalesce(?, current_database()))""",
+            (self.schema_name, self.catalog_name or None),
+        )
 
     def get_table_columns(self, table_name):
         return self.query(
             """SELECT column_name, data_type
-        FROM information_schema.columns
-        WHERE lower(table_name) = ? AND lower(table_schema) = ?""",
-            (table_name.replace('"', "").lower(), self.schema_name.lower()),
+            FROM information_schema.columns
+            WHERE lower(table_name) = lower(?) AND lower(table_schema) = lower(?)
+              AND lower(table_catalog) = lower(coalesce(?, current_database()))
+            ORDER BY ordinal_position""",
+            (table_name.replace('"', ""), self.schema_name, self.catalog_name or None),
         )
 
     def update_columns(self):

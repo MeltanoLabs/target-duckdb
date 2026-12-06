@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Scope schema and table metadata to the destination DuckDB catalog.
+
 0.12.0 (2026-10-20)
 -------------------
 
