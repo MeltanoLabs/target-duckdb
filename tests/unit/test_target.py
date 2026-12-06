@@ -176,3 +176,22 @@ def test_persist_lines_unsupported_batch_encoding_raises(
         match="Unsupported BATCH encoding format",
     ):
         target_duckdb.persist_lines(connection, config, lines)
+
+
+def test_persist_lines_preserves_order_of_records_and_batches(connection, tmp_path):
+    stream = "mydb-mytable"
+    batch_path = tmp_path / "batch.jsonl"
+    batch_path.write_text(json.dumps({"id": 1, "name": "new"}) + "\n", encoding="utf-8")
+    lines = [
+        _schema_line(stream),
+        json.dumps(
+            {"type": "RECORD", "stream": stream, "record": {"id": 1, "name": "old"}}
+        ),
+        _batch_line(stream, [str(batch_path)], {"format": "jsonl"}),
+    ]
+
+    target_duckdb.persist_lines(connection, {"default_target_schema": "public"}, lines)
+
+    assert connection.execute("SELECT id, name FROM public.mytable").fetchall() == [
+        (1, "new")
+    ]

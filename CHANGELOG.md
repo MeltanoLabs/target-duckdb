@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Preserve the order of RECORD and BATCH updates within a stream.
+
 0.12.0 (2026-10-20)
 -------------------
 
