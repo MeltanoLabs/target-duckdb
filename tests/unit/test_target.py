@@ -86,6 +86,14 @@ def _batch_line(stream, manifest, encoding):
     )
 
 
+def test_batch_manifest_preserves_literal_percent_in_existing_paths(tmp_path):
+    batch_path = tmp_path / "batch%20.jsonl"
+    batch_path.touch()
+    entries = [str(batch_path), f"file://{batch_path}"]
+
+    assert target_duckdb.batch_manifest_paths(entries) == [str(batch_path)] * 2
+
+
 @patch("target_duckdb.flush_streams")
 @patch("target_duckdb.DbSync")
 def test_persist_lines_dispatches_arrow_batch_to_load_rows_from_arrow_files(
@@ -101,14 +109,14 @@ def test_persist_lines_dispatches_arrow_batch_to_load_rows_from_arrow_files(
     instance.sync_table.return_value = None
     flush_streams_mock.return_value = None
 
-    arrow_path = tmp_path / "batch.arrow"
+    arrow_path = tmp_path / "batch #1%20.arrow"
     batch = pa.RecordBatch.from_pylist([{"id": 1, "name": "a"}])
     with ipc.new_file(str(arrow_path), batch.schema) as writer:
         writer.write_batch(batch)
 
     lines = [
         _schema_line(stream),
-        _batch_line(stream, [f"file://{arrow_path}"], {"format": "arrow"}),
+        _batch_line(stream, [arrow_path.as_uri()], {"format": "arrow"}),
     ]
 
     target_duckdb.persist_lines(connection, config, lines)

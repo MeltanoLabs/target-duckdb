@@ -6,11 +6,13 @@ import argparse
 import copy
 import io
 import json
+import os.path
 import sys
 import tempfile
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
+from urllib.parse import unquote
 
 import duckdb
 from jsonschema import Draft7Validator, FormatChecker
@@ -97,9 +99,15 @@ def emit_state(state):
 
 
 def batch_manifest_paths(manifest):
-    """Strip the `file://` URI scheme off each entry in a BATCH message's manifest,
-    returning plain local filesystem paths."""
-    return [path.removeprefix("file://") for path in manifest]
+    """Resolve local file URIs and preserve plain paths in a BATCH manifest."""
+    paths = []
+    for entry in manifest:
+        path = entry.removeprefix("file://")
+        if path != entry and "%" in path and not os.path.isfile(path):
+            # Older producers may prepend file:// to an unescaped local path.
+            path = unquote(path)
+        paths.append(path)
+    return paths
 
 
 # pylint: disable=missing-function-docstring,missing-class-docstring
