@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import collections.abc
+import contextlib
 import itertools
 import json
 import os
@@ -494,11 +495,40 @@ class DbSync:
         temp_table = self.table_name(stream, is_temporary=True)
         cur.execute(self.create_table_query(table_name=temp_table, is_temporary=True))
 
-        for file_path in file_paths:
+        key_columns = primary_column_names(stream_schema_message)
+        input_table = temp_table
+        if key_columns:
+            input_table = f'"batch_input_{uuid.uuid4().hex}"'
+            # Use the destination types, but allow repeated keys until all files are read.
             cur.execute(
-                f"INSERT INTO {temp_table} BY NAME SELECT * FROM {table_function_sql}",
-                [file_path],
+                f"CREATE TEMP TABLE {input_table} AS SELECT * FROM {temp_table} WHERE false"
             )
+
+        try:
+            for file_path in file_paths:
+                cur.execute(
+                    f"INSERT INTO {input_table} BY NAME SELECT * FROM {table_function_sql}",
+                    [file_path],
+                )
+
+            if key_columns:
+                position = f'"batch_position_{uuid.uuid4().hex}"'
+                keys = ", ".join(key_columns)
+                cur.execute(
+                    f"INSERT INTO {temp_table} BY NAME "
+                    f"SELECT * EXCLUDE ({position}) FROM ("
+                    f"SELECT *, row_number() OVER () AS {position} FROM {input_table}"
+                    f") QUALIFY row_number() OVER "
+                    f"(PARTITION BY {keys} ORDER BY {position} DESC) = 1"
+                )
+        except Exception:
+            if key_columns:
+                with contextlib.suppress(Exception):
+                    cur.execute(f"DROP TABLE {input_table}")
+            raise
+
+        if key_columns:
+            cur.execute(f"DROP TABLE {input_table}")
 
         count = 0
         if result := cur.execute(f"SELECT COUNT(*) FROM {temp_table}").fetchone():

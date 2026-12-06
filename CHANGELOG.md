@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Keep the last row for repeated primary keys in BATCH manifests.
+
 0.12.0 (2026-10-20)
 -------------------
 

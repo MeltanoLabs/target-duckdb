@@ -407,6 +407,19 @@ class TestLoadRowsFromArrowFiles:
         rows = db_sync.query('SELECT * FROM "public"."mytable" ORDER BY id')
         assert [(r["id"], r["name"]) for r in rows] == [(1, "a"), (2, "b")]
 
+    def test_arrow_batch_keeps_the_last_row_for_a_repeated_key(
+        self, tmp_path, local_connection
+    ):
+        db_sync = self._make_db_sync(local_connection)
+        path = _write_arrow_ipc_file(
+            tmp_path, [{"id": 1, "name": "first"}, {"id": 1, "name": "last"}]
+        )
+
+        assert db_sync.load_rows_from_arrow_files([path]) == 1
+
+        rows = db_sync.query('SELECT id, name FROM "public"."mytable"')
+        assert [(row["id"], row["name"]) for row in rows] == [(1, "last")]
+
     def test_load_rows_from_arrow_files_returns_row_count(
         self, tmp_path, local_connection
     ):
@@ -606,6 +619,41 @@ class TestLoadRowsFromJsonFiles:
 
         rows = db_sync.query('SELECT * FROM "public"."mytable" ORDER BY id')
         assert [(r["id"], r["name"]) for r in rows] == [(1, "a"), (2, "b")]
+
+    def test_upserts_repeated_key_within_one_file(self, tmp_path, local_connection):
+        db_sync = self._make_db_sync(local_connection)
+        path = _write_jsonl_file(
+            tmp_path,
+            [
+                {"id": 1, "name": "first"},
+                {"id": 2, "name": "second"},
+                {"id": 1, "name": "last"},
+            ],
+        )
+
+        assert db_sync.load_rows_from_json_files([path]) == 2
+
+        rows = db_sync.query('SELECT id, name FROM "public"."mytable" ORDER BY id')
+        assert [(row["id"], row["name"]) for row in rows] == [
+            (1, "last"),
+            (2, "second"),
+        ]
+
+    def test_upserts_repeated_key_across_manifest_files(
+        self, tmp_path, local_connection
+    ):
+        db_sync = self._make_db_sync(local_connection)
+        first = _write_jsonl_file(
+            tmp_path, [{"id": 1, "name": "first"}], name="first.jsonl"
+        )
+        second = _write_jsonl_file(
+            tmp_path, [{"id": 1, "name": "second"}], name="second.jsonl"
+        )
+
+        db_sync.load_rows_from_json_files([first, second])
+
+        rows = db_sync.query('SELECT id, name FROM "public"."mytable"')
+        assert [(row["id"], row["name"]) for row in rows] == [(1, "second")]
 
     def test_loads_rows_from_multiple_jsonl_files(self, tmp_path, local_connection):
         db_sync = self._make_db_sync(local_connection)
