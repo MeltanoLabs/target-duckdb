@@ -12,7 +12,7 @@ from pyarrow import ipc
 
 import target_duckdb
 from target_duckdb.db_sync import DbSync
-from target_duckdb.exceptions import ConfigError
+from target_duckdb.exceptions import ConfigError, InvalidSingerMessageError
 
 
 def test_config_validation() -> None:
@@ -340,6 +340,29 @@ def local_connection():
     conn = duckdb.connect(":memory:")
     yield conn
     conn.close()
+
+
+def test_primary_key_type_change_does_not_modify_the_table(local_connection, tmp_path):
+    config = {"default_target_schema": "public"}
+    schema = _schema_message("public-accounts")
+    original = DbSync(local_connection, config, schema)
+    original.create_schema_if_not_exists()
+    original.sync_table()
+    original.load_rows([{"id": 1, "name": "original"}], 1, str(tmp_path))
+
+    changed = _schema_message("public-accounts")
+    changed["schema"]["properties"]["id"]["type"] = ["null", "string"]
+    changed["schema"]["properties"]["additional"] = {"type": ["null", "string"]}
+    with pytest.raises(InvalidSingerMessageError, match="primary key column"):
+        DbSync(local_connection, config, changed).sync_table()
+
+    assert original.query("SELECT * FROM public.accounts") == [
+        {"id": 1, "name": "original"},
+    ]
+    original.load_rows([{"id": 1, "name": "updated"}], 1, str(tmp_path))
+    assert original.query("SELECT * FROM public.accounts") == [
+        {"id": 1, "name": "updated"},
+    ]
 
 
 class TestLoadRows:
