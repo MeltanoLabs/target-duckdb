@@ -176,3 +176,27 @@ def test_persist_lines_unsupported_batch_encoding_raises(
         match="Unsupported BATCH encoding format",
     ):
         target_duckdb.persist_lines(connection, config, lines)
+
+
+@pytest.mark.parametrize("filename", ["sales#archive.duckdb", "sales.2026.duckdb"])
+def test_persist_lines_uses_actual_local_catalog(tmp_path, filename):
+    config = {
+        "path": str(tmp_path / filename),
+        "default_target_schema": "public",
+    }
+    lines = [
+        _schema_line(),
+        json.dumps(
+            {
+                "type": "RECORD",
+                "stream": "mydb-mytable",
+                "record": {"id": 1, "name": "a"},
+            }
+        ),
+    ]
+
+    with target_duckdb.duckdb_connect(config) as connection:
+        target_duckdb.persist_lines(connection, config, lines)
+        assert connection.execute("SELECT id, name FROM public.mytable").fetchall() == [
+            (1, "a")
+        ]

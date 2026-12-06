@@ -210,12 +210,17 @@ def stream_name_to_dict(stream_name, separator="-"):
     }
 
 
-def get_catalog_name(connection_config):
+def get_catalog_name(connection_config, connection):
     raw_path = connection_config.get("path", connection_config.get("filepath"))
+    if not raw_path or raw_path == ":memory:":
+        return raw_path or ""
     parsed = urlparse(raw_path)
+    if parsed.scheme not in {"md", "motherduck"}:
+        return connection.execute("SELECT current_database()").fetchone()[0]
+
     base_file = os.path.basename(parsed.path)
     path_db = os.path.splitext(base_file)[0]
-    if parsed.scheme in {"md", "motherduck"} and path_db == "":
+    if path_db == "":
         path_db = "my_db"
     return path_db
 
@@ -259,7 +264,7 @@ class DbSync:
         elif self.connection_config.get("dbname"):
             self.catalog_name = self.connection_config.get("dbname")
         else:
-            self.catalog_name = get_catalog_name(self.connection_config)
+            self.catalog_name = get_catalog_name(self.connection_config, self.conn)
         self.schema_name: Any = None
 
         # Init stream schema

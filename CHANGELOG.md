@@ -1,6 +1,8 @@
 Unreleased
 ----------
 
+- Use DuckDB's catalog name for local database paths with punctuation.
+
 0.12.0 (2026-10-20)
 -------------------
 
